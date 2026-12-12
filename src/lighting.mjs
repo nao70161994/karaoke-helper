@@ -1,5 +1,6 @@
 import { BEAT_MS, isLit } from './light-clock.mjs';
 import './common.mjs';
+import { createStageWakeLock } from './stage-wake-lock.mjs';
 
 const setup = document.getElementById('setup');
 const stage = document.getElementById('stage');
@@ -12,7 +13,7 @@ let side = 'left';
 let startedAt = null;
 let rafId = 0;
 let lastState = null;
-let wakeLock = null;
+const stageWakeLock = createStageWakeLock();
 
 // 2台とも同じ拍に合わせてタップすると、左右が逆位相で光る。
 // 経過時間から直接拍番号を計算し、タイマーの累積遅延を避ける。
@@ -42,19 +43,13 @@ function sync() {
   tick(startedAt);
 }
 
-async function keepScreenAwake() {
-  try {
-    if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
-  } catch (_) { /* 未対応の場合はそのまま使用 */ }
-}
-
 function enter() {
   setup.hidden = true;
   stage.hidden = false;
   stage.classList.remove('running');
   startedAt = null;
   paint(false);
-  keepScreenAwake();
+  stageWakeLock.enter();
 }
 
 function exit() {
@@ -65,7 +60,7 @@ function exit() {
   lastState = false;
   stage.hidden = true;
   setup.hidden = false;
-  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  stageWakeLock.exit();
 }
 
 left.addEventListener('click', () => setSide('left'));
@@ -86,7 +81,6 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !stage.hidden && startedAt !== null) {
     cancelAnimationFrame(rafId);
     tick(performance.now());
-    if (!wakeLock) keepScreenAwake();
   }
 });
 
