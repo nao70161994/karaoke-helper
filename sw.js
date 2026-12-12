@@ -1,7 +1,7 @@
-const CACHE_NAME = 'karaoke-helper-v4';
+const CACHE_NAME = 'karaoke-helper-v5';
 const ASSETS = [
   './', './index.html', './light.html', './serifu.html', './assets/app.css',
-  './src/common.mjs', './src/lighting.mjs', './src/light-clock.mjs',
+  './src/common.mjs', './src/stage-wake-lock.mjs', './src/lighting.mjs', './src/light-clock.mjs',
   './src/serifu.mjs', './src/serifu-clock.mjs', './src/serifu-data.mjs',
   './manifest.webmanifest', './icons/icon.svg'
 ];

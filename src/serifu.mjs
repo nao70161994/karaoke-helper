@@ -1,6 +1,7 @@
 import { SONGS, getSongById } from './serifu-data.mjs';
 import { currentLineIndex } from './serifu-clock.mjs';
 import './common.mjs';
+import { createStageWakeLock } from './stage-wake-lock.mjs';
 
 const setup = document.getElementById('setup');
 const stage = document.getElementById('stage');
@@ -41,7 +42,7 @@ let startedAt = null;   // performance.now() 基準の開始時刻
 let offsetMs = 0;       // カラオケ音源とのずれ調整
 let rafId = 0;
 let lastIndex = -2;
-let wakeLock = null;
+const stageWakeLock = createStageWakeLock();
 
 function renderLineList() {
   listEl.replaceChildren();
@@ -130,12 +131,6 @@ function sync() {
   tick(startedAt);
 }
 
-async function keepScreenAwake() {
-  try {
-    if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
-  } catch (_) { /* 未対応の場合はそのまま使用 */ }
-}
-
 function enter() {
   setup.hidden = true;
   stage.hidden = false;
@@ -146,7 +141,7 @@ function enter() {
   nowText.textContent = 'カラオケが始まったら画面をタップ';
   nextText.textContent = '';
   clock.textContent = '0:00';
-  keepScreenAwake();
+  stageWakeLock.enter();
 }
 
 function exit() {
@@ -155,7 +150,7 @@ function exit() {
   startedAt = null;
   stage.hidden = true;
   setup.hidden = false;
-  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  stageWakeLock.exit();
 }
 
 // ずれ調整ボタン（音源ごとに冒頭の長さが違うため）。
@@ -184,6 +179,5 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !stage.hidden && startedAt !== null) {
     cancelAnimationFrame(rafId);
     tick(performance.now());
-    if (!wakeLock) keepScreenAwake();
   }
 });
