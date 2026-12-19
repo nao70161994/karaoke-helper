@@ -13,14 +13,36 @@
     <div class="setup-panel">
       <a class="back-link" href="./index.html">‹ 機能一覧</a>
       <h1>プリズムショー セリフ表示</h1>
-      <p class="setup-lead" id="song-description">曲中セリフを、タイミングに合わせて大きく表示します。</p>
-      <div id="song-select-wrap" class="song-select-wrap" hidden>
+      <p id="counts" class="catalog-counts"></p>
+      <div class="song-select-wrap">
         <label for="song-select">曲を選択</label>
         <select id="song-select" class="song-select"></select>
       </div>
-      <button type="button" class="primary-button" id="go">表示画面へ</button>
-      <p class="setup-help">カラオケが始まった瞬間に画面をタップすると同期開始。<br>ずれたら表示画面の下部ボタンで±調整、再タップで最初から。</p>
-      <h2 class="list-heading">全セリフ（練習用）</h2>
+      <section class="song-info" aria-live="polite">
+        <h2 id="song-title"></h2>
+        <p id="song-version"></p>
+        <p id="artist"></p>
+        <p id="work"></p>
+        <p id="source"></p>
+        <p id="status"></p>
+        <strong id="availability"></strong>
+      </section>
+      <button type="button" class="primary-button" id="go" disabled>表示画面へ</button>
+      <p class="setup-help" id="instructions">曲が始まった瞬間にタップで同期開始。<br>下部ボタンで±調整、再タップで最初から。</p>
+      <details class="local-track" id="local-track">
+        <summary>端末のキューを読み込む</summary>
+        <p>この版に合う自作・利用許諾済みの素材だけを選択してください。外部送信や保存はしません。再読み込みで消えます。</p>
+        <label for="cue-file">JSON ファイル（UTF-8、256 KiB まで）</label>
+        <input type="file" id="cue-file" accept=".json,application/json">
+        <p role="status" id="feedback"></p>
+        <button type="button" id="clear-track" hidden>この曲の読込を解除</button>
+        <details>
+          <summary>この版の書式例を見る</summary>
+          <p>t は曲頭からの秒数（0〜3600、小数第3位まで）。時刻順に1〜1000件。利用権を確認したら rightsConfirmed を true に変更してください。</p>
+          <pre id="example"></pre>
+        </details>
+      </details>
+      <h2 class="list-heading" id="list-heading">全セリフ（練習用）</h2>
       <ol id="line-list" class="line-list"></ol>
     </div>
   </main>

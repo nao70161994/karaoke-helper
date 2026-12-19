@@ -1,4 +1,5 @@
-import { SONGS, getSongById } from './serifu-data.mjs';
+import { bundledCount, candidates, catalog, linesFor } from './serifu-catalog.mjs';
+import { readTrack } from './serifu-import.mjs';
 import { currentLineIndex } from './serifu-clock.mjs';
 import './common.mjs';
 
@@ -11,9 +12,11 @@ const nowText = document.getElementById('now-text');
 const nextText = document.getElementById('next-text');
 const clock = document.getElementById('clock');
 const listEl = document.getElementById('line-list');
-const songSelectWrap = document.getElementById('song-select-wrap');
 const songSelect = document.getElementById('song-select');
-const songDescription = document.getElementById('song-description');
+const fileInput = document.getElementById('cue-file');
+const clearTrack = document.getElementById('clear-track');
+const feedback = document.getElementById('feedback');
+const localTracks = new Map();
 
 // 話者ごとの色分け（プリズムショーの主要メンバー）。
 const SPEAKER_COLORS = {
@@ -36,7 +39,8 @@ function formatTime(sec) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-let selectedSong = SONGS[0];
+let selectedSong = catalog[0];
+let lines = null;
 let startedAt = null;   // performance.now() 基準の開始時刻
 let offsetMs = 0;       // カラオケ音源とのずれ調整
 let rafId = 0;
@@ -45,11 +49,18 @@ let wakeLock = null;
 
 function renderLineList() {
   listEl.replaceChildren();
-  for (const line of selectedSong.lines) {
+  if (!lines) return;
+  for (const [index, line] of lines.entries()) {
     const li = document.createElement('li');
     const time = document.createElement('span');
     time.className = 'line-time';
-    time.textContent = formatTime(line.t);
+    const fraction = line.t.toFixed(3).slice(-4).replace(/\.?0+$/, '');
+    time.textContent = formatTime(line.t) + fraction;
+    if (index === 0 || index === lines.length - 1) {
+      const marker = document.createElement('small');
+      marker.textContent = index === 0 ? '先頭' : '終盤';
+      time.append(marker);
+    }
     const body = document.createElement('span');
     if (line.speaker) {
       const sp = document.createElement('strong');
@@ -64,46 +75,82 @@ function renderLineList() {
   }
 }
 
-function selectSong(songId) {
-  const song = getSongById(songId);
-  if (!song) return;
-  selectedSong = song;
-  songDescription.textContent = `${song.title}（${song.work}）の曲中セリフを、タイミングに合わせて大きく表示します。`;
+function selectSong(id) {
+  selectedSong = catalog.find(song => song.id === id);
+  const { title, artist, work, version, number, status, source } = selectedSong;
+  songSelect.value = id;
+  document.getElementById('song-title').textContent = title;
+  document.getElementById('song-version').textContent = number ? 'DAM ' + number + ' · ' + version : version;
+  document.getElementById('artist').textContent = artist;
+  document.getElementById('work').textContent = work;
+  document.getElementById('status').textContent = status;
+  document.getElementById('source').textContent = number ? '出典　LIVE DAM AiR 公式特集（アニメ映像）' : '出典　' + source;
+  document.getElementById('example').textContent = JSON.stringify({
+    songId: id, rightsConfirmed: false,
+    lines: [
+      { t: 0.5, speaker: '案内', text: '青い旗を上げます' },
+      { t: 8, speaker: '案内', text: '旗を下ろして一礼' },
+    ],
+  }, null, 2);
+
+  lines = linesFor(id, localTracks);
+  const local = localTracks.has(id);
+  const availability = document.getElementById('availability');
+  availability.textContent = lines
+    ? (local ? '端末から読込済み' : '同梱キュー') + ' · ' + lines.length + '件'
+    : '同期表示に未対応（キュー未収録）';
+  startButton.disabled = !lines;
+  startButton.textContent = lines ? '表示画面へ' : 'キューを読み込むと表示できます';
+  document.getElementById('instructions').hidden = !lines;
+  document.getElementById('list-heading').hidden = !lines;
+  document.getElementById('local-track').open = !lines || local;
+  clearTrack.hidden = !local;
+  feedback.textContent = '';
   renderLineList();
-  lastIndex = -2;
-  if (!stage.hidden) {
-    cancelAnimationFrame(rafId);
-    startedAt = null;
-    offsetMs = 0;
-    stage.classList.remove('running');
-    nowSpeaker.textContent = ' ';
-    nowText.textContent = 'カラオケが始まったら画面をタップ';
-    nextText.textContent = '';
-    clock.textContent = '0:00';
-  }
 }
 
-if (SONGS.length > 1) {
-  songSelectWrap.hidden = false;
-  for (const song of SONGS) {
-    const option = document.createElement('option');
-    option.value = song.id;
-    option.textContent = `${song.title} — ${song.work}`;
-    songSelect.append(option);
-  }
-  songSelect.addEventListener('change', () => selectSong(songSelect.value));
-} else {
-  songSelectWrap.hidden = true;
+document.getElementById('counts').textContent =
+  '同梱 ' + bundledCount + '本　DAM候補 ' + candidates.length + '件　実機同期実測 0件';
+for (const song of catalog) {
+  const label = song.number ? song.number + '　' + song.title + ' / ' + song.version : '同梱　' + song.title;
+  songSelect.add(new Option(label, song.id));
 }
+songSelect.addEventListener('change', () => selectSong(songSelect.value));
 selectSong(selectedSong.id);
 
+fileInput.addEventListener('change', async () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  fileInput.value = '';
+  const id = selectedSong.id;
+  // 読込中に別の版へ切り替わったり、古いキューで開始したりしないようにする。
+  fileInput.disabled = songSelect.disabled = clearTrack.disabled = startButton.disabled = true;
+  feedback.textContent = '確認中…';
+  try {
+    const imported = await readTrack(file, id);
+    localTracks.set(id, imported);
+    selectSong(id);
+    feedback.textContent = '読み込みました。練習用一覧で時刻を確認してください。';
+  } catch (error) {
+    feedback.textContent = error.message + ' キューは変更していません。';
+  } finally {
+    fileInput.disabled = songSelect.disabled = clearTrack.disabled = false;
+    startButton.disabled = !lines;
+  }
+});
+
+clearTrack.addEventListener('click', () => {
+  localTracks.delete(selectedSong.id);
+  selectSong(selectedSong.id);
+});
+
 function render(elapsedMs) {
-  const idx = currentLineIndex(selectedSong.lines, elapsedMs);
+  const idx = currentLineIndex(lines, elapsedMs);
   clock.textContent = formatTime(elapsedMs / 1000);
   if (idx === lastIndex) return;
   lastIndex = idx;
-  const current = selectedSong.lines[idx];
-  const next = selectedSong.lines[idx + 1];
+  const current = lines[idx];
+  const next = lines[idx + 1];
   if (current) {
     nowSpeaker.textContent = current.speaker || ' ';
     nowSpeaker.style.color = speakerColor(current.speaker);
@@ -137,6 +184,7 @@ async function keepScreenAwake() {
 }
 
 function enter() {
+  if (!lines) return;
   setup.hidden = true;
   stage.hidden = false;
   stage.classList.remove('running');
